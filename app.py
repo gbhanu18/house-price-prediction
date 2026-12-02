@@ -2,16 +2,16 @@ import joblib, numpy as np, pandas as pd, streamlit as st
 
 @st.cache_resource
 def load():
-    model = joblib.load("best_house_price_model.pkl")
-    scaler = joblib.load("scaler.pkl")
+    model = joblib.load("house_price_model.pkl")
     cols = joblib.load("feature_columns.pkl")
+    scaler = model.named_steps["scaler"]
     base = pd.Series(scaler.mean_, index=cols)
     dummies = [c for c in cols if "_" in c]
-    base[dummies] = (base[dummies] > 0.5).astype(float)   # most common category
+    base[dummies] = (base[dummies] > 0.5).astype(float)
     nbs = sorted([c.split("_", 1)[1] for c in cols if c.startswith("Neighborhood_")] + ["Blmngtn"])
-    return model, scaler, cols, base, nbs
+    return model, cols, base, nbs
 
-model, scaler, cols, base, nbs = load()
+model, cols, base, nbs = load()
 QUAL = {"Poor": 1, "Fair": 2, "Average": 3, "Good": 4, "Excellent": 5}
 
 st.title("🏠 House Price Predictor (Ames, Iowa)")
@@ -32,7 +32,7 @@ exterior = c2.selectbox("Exterior quality", list(QUAL), index=2)
 if st.button("Predict price"):
     row = base.copy()
     row["OverallQual"] = overall
-    row["GrLivArea"] = np.log1p(gr)          # the model was trained on log values
+    row["GrLivArea"] = np.log1p(gr)
     row["TotalSF"] = np.log1p(gr + bsmt)
     row["TotalBsmtSF"] = np.log1p(bsmt)
     row["LotArea"] = np.log1p(lot)
@@ -46,9 +46,10 @@ if st.button("Predict price"):
     for c in cols:
         if c.startswith("Neighborhood_"):
             row[c] = 0
-    if f"Neighborhood_{nb}" in cols:         # Blmngtn is the baseline (all zeros)
-        row[f"Neighborhood_{nb}"] = 1
-    X_in = scaler.transform(row[cols].to_frame().T)
+    nb_col = "Neighborhood_" + nb
+    if nb_col in cols:
+        row[nb_col] = 1
+    X_in = row[cols].astype(float).to_frame().T
     price = float(np.expm1(model.predict(X_in))[0])
-    st.success(f"Estimated price: \\${price:,.0f}")
-    st.info(f"Likely range: \\${price-14000:,.0f} to \\${price+14000:,.0f}")
+    st.success("Estimated price: $" + format(price, ",.0f"))
+    st.info("Likely range: $" + format(price - 14000, ",.0f") + " to $" + format(price + 14000, ",.0f"))
